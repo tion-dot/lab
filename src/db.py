@@ -43,11 +43,16 @@ FACT = f"""{KEY}, contract_award_unique_key, modification_number, action_date,
 
 def select_tables(source):
     for table, (key, label) in DIMENSIONS.items():
-        yield table, f"""
-            SELECT {key}, any_value({label} ORDER BY last_modified_date DESC NULLS LAST,
-                                   action_date DESC, {KEY} DESC)
-            FROM {source} WHERE {key} IS NOT NULL GROUP BY {key}
-        """
+        partitions = 16 if table == "contract" else 1
+        for partition in range(partitions):
+            shard = f"AND hash({key}) % {partitions} = {partition}" if partitions > 1 else ""
+            yield table, f"""
+                SELECT {key}, arg_max({label}, struct_pack(
+                    modified := coalesce(last_modified_date, TIMESTAMP '-infinity'),
+                    acted := action_date, key := {KEY}
+                ))
+                FROM {source} WHERE {key} IS NOT NULL {shard} GROUP BY {key}
+            """
     yield "contract_transaction", f"SELECT {FACT} FROM {source}"
 
 
@@ -66,27 +71,20 @@ def pg_insert(cursor, table, rows):
 
 def pg_copy(cursor, table, rows):
     # Quote all actual fields, including empty strings. The unquoted empty field denotes NULL.
-    buffer = io.StringIO(newline="")
     contents = io.StringIO(newline="")
-    writer = csv.writer(buffer, quoting=csv.QUOTE_ALL, lineterminator="\n")
-    for row in rows:
-        fields = []
-        for field in serialize_row(row):
-            if field is None:
-                fields.append("")
-                continue
-            buffer.seek(0)
-            buffer.truncate()
-            writer.writerow([field])
-            fields.append(buffer.getvalue()[:-1])
-        contents.write(",".join(fields) + "\n")
+    writer = csv.writer(contents, quoting=csv.QUOTE_NOTNULL, lineterminator="\n")
+    writer.writerows(map(serialize_row, rows))
     contents.seek(0)
     cursor.copy_expert(f"COPY {table} FROM STDIN WITH (FORMAT CSV, NULL '')", contents)
 
 
 def load(cursor, data, source, write):
     started = time.perf_counter()
+    previous = None
     for table, query in select_tables(source):
+        if table != previous:
+            print(f"{write.__name__}: {table}", flush=True)
+            previous = table
         data.execute(query)
         while rows := data.fetchmany(CHUNK_SIZE):
             write(cursor, table, rows)
@@ -183,8 +181,9 @@ def pg_load(connection, data, source, start, end, keep_schema):
 def run(parquet, sqlite_path, report, sqlite_only=False, keep_schema=False):
     load_dotenv(ROOT / ".env")
     with duckdb.connect() as data:
-        data.execute("SET memory_limit = '3GB'")
-        data.execute("SET threads = 4")
+        data.execute("SET memory_limit = '4GB'")
+        data.execute("SET threads = 2")
+        data.execute("SET preserve_insertion_order = false")
         source = f"read_parquet({sql_path(parquet)})"
         start = data.execute(f"SELECT min(action_date) FROM {source} "
                              "WHERE action_date >= DATE '2024-06-01'").fetchone()[0]

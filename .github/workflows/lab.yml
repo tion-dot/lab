@@ -62,7 +62,7 @@ jobs:
           poetry run python -m src.pipeline --projected data/interim/source_full.parquet \
             --sources-json data/interim/sources_full.json \
             --output data/processed/clean.parquet --report logs/cleaning.json
-      - name: Загрузить очищенные данные в SQLite и PostgreSQL
+      - name: Загрузить очищенные данные в SQLite и PostgreSQL в пакетном режиме и COPY
         run: poetry run python -m src.db
       - uses: actions/upload-artifact@v6
         if: always()
