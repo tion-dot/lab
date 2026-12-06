@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.ruff_cache/
+
+.env
+.env.*
+!.env.example
+
+/data/raw/
+/data/interim/
+/data/processed/
+/logs/
+*.sqlite
+*.sqlite3
+*.db
