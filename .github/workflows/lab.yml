@@ -1,0 +1,49 @@
+name: ЛР 1 — обработка контрактов
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/lab.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  process:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12.14"
+      - name: Среда выполнения
+        run: |
+          python --version
+          free -h
+          df -h .
+          python -m pip install poetry
+          poetry install --no-interaction
+      - name: Скачать и прочитать пять архивов
+        run: poetry run python -m src.prepare
+      - name: Очистить отладочный срез
+        run: |
+          poetry run python -m src.pipeline --projected data/interim/debug.parquet \
+            --output data/processed/clean_debug.parquet --report logs/cleaning_debug.json \
+            --log logs/debug.log --verify-repeat
+      - name: Очистить полное множество
+        run: |
+          poetry run python -m src.pipeline --projected data/interim/source_full.parquet \
+            --sources-json data/interim/sources_full.json \
+            --output data/processed/clean.parquet --report logs/cleaning.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: lab1-audit
+          path: |
+            data/interim/sources_full.json
+            logs/*.json
+            logs/*.log

@@ -1,0 +1,54 @@
+"""Stage each full archive in an isolated temporary directory on a hosted runner."""
+import argparse
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
+
+from .config import INTERIM, YEARS
+from .download import archive_url, download
+from .io_utils import SCHEMA, stage_archives
+from .pipeline import export_debug, write_json
+
+
+def prepare(interim):
+    interim.mkdir(parents=True, exist_ok=True)
+    projected = interim / "source_full.parquet"
+    partial = projected.with_suffix(".parquet.part")
+    records = []
+    offset = 0
+    try:
+        with pq.ParquetWriter(partial, SCHEMA, compression="snappy") as writer:
+            for year in YEARS:
+                with TemporaryDirectory(prefix=f"FY{year}-", dir=interim) as directory:
+                    folder = Path(directory)
+                    url = archive_url(year)
+                    path = folder / url.rsplit("/", 1)[-1]
+                    print(f"Загрузка FY {year}", flush=True)
+                    info = download(url, path)
+                    staged_year = folder / "source.parquet"
+                    entry, = stage_archives([path], staged_year)
+                    for batch in pq.ParquetFile(staged_year).iter_batches(batch_size=50_000):
+                        index = batch.schema.get_field_index("source_order")
+                        values = [batch.column(i) for i in range(batch.num_columns)]
+                        values[index] = pc.add(values[index], offset)
+                        writer.write_batch(pa.RecordBatch.from_arrays(values, schema=SCHEMA))
+                    offset += entry["rows"]
+                    records.append({**entry, **info, "url": url})
+        partial.replace(projected)
+    finally:
+        partial.unlink(missing_ok=True)
+    write_json(interim / "sources_full.json", records)
+    export_debug(projected, interim / "debug.parquet", interim / "debug.csv")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--interim", type=Path, default=INTERIM)
+    prepare(parser.parse_args().interim)
+
+
+if __name__ == "__main__":
+    main()

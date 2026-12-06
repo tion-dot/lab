@@ -20,7 +20,8 @@ jobs:
           errors=0
           for year in {2022..2026}; do
             url="https://files.usaspending.gov/award_data_archive/FY${year}_All_Contracts_Full_20261106.zip"
-            if ! curl --fail --silent --show-error --head --max-time 25 --retry 1 "$url"; then
+            if ! curl --fail --silent --show-error --head --output /dev/null \
+              --write-out "FY $year: HTTP %{http_code}\n" --max-time 25 --retry 1 "$url"; then
               errors=1
             fi
           done
