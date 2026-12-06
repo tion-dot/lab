@@ -51,7 +51,7 @@ python -m src.benchmark
 - [Первичная разведка](notebooks/01_overview.ipynb) показывает типы, пропуски и статистику по полям.
 - [Очистка](notebooks/02_cleaning.ipynb) выполняет те же функции, что и CLI, по отдельным ячейкам.
 - [Открыть в Google Colab](https://colab.research.google.com/github/tion-dot/lab/blob/main/notebooks/03_colab.ipynb).
-  Для задания в Colab загрузите `data/interim/debug.csv` через диалог в блокноте.
+  Блокнот может собрать срез из официальных архивов или принять готовый `data/interim/debug.csv`.
 - `src.benchmark` формирует таблицы и диаграммы сериализации, оптимизации схемы и сравнения pandas и Polars.
 
 ### Базы данных
