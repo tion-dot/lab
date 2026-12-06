@@ -10,7 +10,7 @@ LOGGER = logging.getLogger(__name__)
 CODES = (AGENCY, "award_type_code", "primary_place_of_performance_state_code", "recipient_uei")
 COLUMNS_SQL = ", ".join(COLUMNS)
 DATES = {"action_date": "DATE", "last_modified_date": "TIMESTAMP"}
-TYPES = {**DATES, FISCAL_YEAR: "SMALLINT", MONEY: "DECIMAL(20,2)",
+TYPES = {**DATES, FISCAL_YEAR: "SMALLINT", MONEY: "DECIMAL(18,2)",
          "number_of_offers_received": "INTEGER"}
 
 
@@ -38,14 +38,13 @@ class Cleaning:
                     name, entry["before"], after, changed, entry["removed"])
         return entry
 
-    def transform(self, name, expressions, condition=None, count_changes=True, materialize=False):
+    def transform(self, name, expressions, condition=None, changed=None, materialize=False):
         prior = self.name
         replacements = ", ".join(f"{expression} AS {column}"
                                  for column, expression in expressions.items())
         projection = f"* REPLACE ({replacements})" if replacements else "*"
         where = f" WHERE {condition}" if condition else ""
-        changed = 0
-        if expressions and count_changes:
+        if expressions and changed is None:
             compare = " OR ".join(f"({expression}) IS DISTINCT FROM {column}"
                                   for column, expression in expressions.items())
             changed = self.db.execute(f"SELECT count(*) FROM {prior} WHERE {compare}").fetchone()[0]
@@ -53,7 +52,7 @@ class Cleaning:
         self.db.execute(f"CREATE TEMP {kind} {name} AS SELECT {projection} FROM {prior}{where}")
         self.name = name
         after = self.db.execute(f"SELECT count(*) FROM {name}").fetchone()[0] if condition else None
-        return self.record(name, changed, after)
+        return self.record(name, changed or 0, after)
 
     def normalize_missing(self):
         escaped = ", ".join("'" + value.replace("'", "''") + "'" for value in MISSING)
@@ -67,8 +66,7 @@ class Cleaning:
         failed = " OR ".join(f"({column} IS NOT NULL AND ({expr}) IS NULL)"
                               for column, expr in casts.items())
         count = self.db.execute(f"SELECT count(*) FROM {prior} WHERE {failed}").fetchone()[0]
-        entry = self.transform("cast_types", casts, count_changes=False, materialize=True)
-        entry["changed"] = self.rows
+        entry = self.transform("cast_types", casts, changed=self.rows, materialize=True)
         entry["parse_failure_rows"] = count
         return entry
 

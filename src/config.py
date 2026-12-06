@@ -26,7 +26,7 @@ FIELDS = {
     "award_type_code": ("category", "Код типа контракта"),
     "award_type": ("string", "Название типа контракта"),
     "primary_place_of_performance_state_code": ("category", "Код штата исполнения"),
-    "federal_action_obligation": ("decimal(20,2)", "Изменение обязательства в долларах США"),
+    "federal_action_obligation": ("decimal(18,2)", "Изменение обязательства в долларах США"),
     "number_of_offers_received": ("Int32", "Число полученных предложений"),
     "transaction_description": ("string", "Описание транзакции"),
 }

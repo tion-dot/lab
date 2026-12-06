@@ -1,0 +1,30 @@
+erDiagram
+    AGENCY o|--o{ CONTRACT_TRANSACTION : awards
+    AWARD_TYPE o|--o{ CONTRACT_TRANSACTION : classifies
+    RECIPIENT o|--o{ CONTRACT_TRANSACTION : receives
+    CONTRACT ||--o{ CONTRACT_TRANSACTION : includes
+    AGENCY {
+        text code PK
+        text name
+    }
+    AWARD_TYPE {
+        text code PK
+        text name
+    }
+    RECIPIENT {
+        text uei PK
+        text name
+    }
+    CONTRACT {
+        text award_key PK
+        text piid
+    }
+    CONTRACT_TRANSACTION {
+        text transaction_key PK
+        text award_key FK
+        date action_date
+        text agency_code FK
+        text recipient_uei FK
+        text award_type_code FK
+        bigint obligation_cents
+    }

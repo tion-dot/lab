@@ -15,6 +15,25 @@ jobs:
     timeout-minutes: 180
     env:
       PYTHONUNBUFFERED: "1"
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGDATABASE: lab1
+      PGUSER: lab1
+      PGPASSWORD: lab1-ephemeral-ci
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lab1
+          POSTGRES_USER: lab1
+          POSTGRES_PASSWORD: lab1-ephemeral-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lab1 -d lab1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -34,11 +53,17 @@ jobs:
           poetry run python -m src.pipeline --projected data/interim/debug.parquet \
             --output data/processed/clean_debug.parquet --report logs/cleaning_debug.json \
             --log logs/debug.log --verify-repeat
+      - name: Проверить блокноты и измерить производительность
+        run: |
+          poetry run python -m src.verify
+          poetry run python -m src.benchmark
       - name: Очистить полное множество
         run: |
           poetry run python -m src.pipeline --projected data/interim/source_full.parquet \
             --sources-json data/interim/sources_full.json \
             --output data/processed/clean.parquet --report logs/cleaning.json
+      - name: Загрузить очищенные данные в SQLite и PostgreSQL
+        run: poetry run python -m src.db
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -47,3 +72,4 @@ jobs:
             data/interim/sources_full.json
             logs/*.json
             logs/*.log
+            logs/*.png
