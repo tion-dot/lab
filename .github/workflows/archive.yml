@@ -1,0 +1,27 @@
+name: Проверка источника USAspending
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/archive.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  archives:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Проверить HTTP-доступ к архивам
+        shell: bash
+        run: |
+          errors=0
+          for year in {2022..2026}; do
+            url="https://files.usaspending.gov/award_data_archive/FY${year}_All_Contracts_Full_20261106.zip"
+            if ! curl --fail --silent --show-error --head --max-time 25 --retry 1 "$url"; then
+              errors=1
+            fi
+          done
+          exit "$errors"
